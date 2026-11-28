@@ -1,4 +1,5 @@
 """Constants for the podpoint-mobile-api client itself - no Home Assistant dependency."""
+
 from __future__ import annotations
 
 from datetime import timedelta

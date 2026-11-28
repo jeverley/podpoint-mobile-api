@@ -1,5 +1,6 @@
 """Tests for PodHomeAuth against the real implementation (see _fakes.py for the scripted
 aiohttp.ClientSession stand-in) - no network I/O."""
+
 from __future__ import annotations
 
 from typing import cast
@@ -31,9 +32,7 @@ async def test_sign_in_on_first_call() -> None:
 
 
 async def test_refresh_used_once_a_refresh_token_is_held() -> None:
-    session = FakeSession(
-        [FakeResponse(200, {"id_token": "id2", "expires_in": "3600"})]
-    )
+    session = FakeSession([FakeResponse(200, {"id_token": "id2", "expires_in": "3600"})])
     auth = _auth(session)
     auth.import_tokens({"refresh_token": "ref1", "expires_at": "2000-01-01T00:00:00+00:00"})
 

@@ -1,5 +1,6 @@
 """Shared fakes for podpoint_mobile_api's own tests - a minimal stand-in for
 aiohttp.ClientSession that returns scripted responses without any real network I/O."""
+
 from __future__ import annotations
 
 import json
@@ -27,7 +28,7 @@ class FakeResponse:
             return b""
         return json.dumps(self._json_body).encode()
 
-    async def __aenter__(self) -> "FakeResponse":
+    async def __aenter__(self) -> FakeResponse:
         return self
 
     async def __aexit__(self, *exc_info: object) -> None:
@@ -41,7 +42,7 @@ class RaisesClientError:
     def __init__(self, message: str = "connection failed") -> None:
         self._message = message
 
-    async def __aenter__(self) -> "RaisesClientError":
+    async def __aenter__(self) -> RaisesClientError:
         raise aiohttp.ClientConnectionError(self._message)
 
     async def __aexit__(self, *exc_info: object) -> None:
@@ -52,7 +53,7 @@ class RaisesTimeout:
     """An async context manager that raises TimeoutError on entry - simulates a request that
     exceeded its timeout."""
 
-    async def __aenter__(self) -> "RaisesTimeout":
+    async def __aenter__(self) -> RaisesTimeout:
         raise TimeoutError
 
     async def __aexit__(self, *exc_info: object) -> None:

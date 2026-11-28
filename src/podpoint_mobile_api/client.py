@@ -1,9 +1,11 @@
-"""Async client for mobile-api.pod-point.com. Mostly read-only.
-async_create_charge_override(), async_set_always_on(), async_delete_charge_override(),
-async_set_remote_lock(), async_set_vehicle_intents(), async_set_vehicle_charge_limit(), and
-async_set_charge_priority_max_price() are writes with real effects on a vehicle/charger -
-callers must treat them with the same explicit-authorization discipline as any other write path.
+"""Async client for the Pod Point mobile API.
+
+The write methods (async_create_charge_override, async_set_always_on, async_delete_charge_override,
+async_set_remote_lock, async_set_vehicle_intents, async_set_vehicle_charge_limit and
+async_set_charge_priority_max_price) change what a real charger or vehicle does. Call them only on
+purpose.
 """
+
 from __future__ import annotations
 
 import datetime
@@ -17,6 +19,8 @@ from .exceptions import PodHomeApiError, PodHomeAuthError, PodHomeConnectionErro
 
 
 class PodHomeApiClient:
+    """Client for the Pod Point mobile API, signing in through a PodHomeAuth."""
+
     def __init__(
         self,
         session: aiohttp.ClientSession,
@@ -46,8 +50,11 @@ class PodHomeApiClient:
         params: dict[str, Any] | None = None,
         json_body: dict[str, Any] | None = None,
     ) -> tuple[int, Any]:
-        """Shared request/error-handling core for _async_get/_async_write/
-        _async_post_for_response - returns (status, parsed body)."""
+        """Make a request, retrying once with a fresh token after a 401 or 403.
+
+        Returns the status and the parsed body. Raises PodHomeAuthError if the retry is rejected
+        too.
+        """
         status, body = await self._async_request_once(method, path, params, json_body)
         if status in (401, 403):
             # The id token may have been revoked early; retry once with a fresh one.
@@ -64,8 +71,11 @@ class PodHomeApiClient:
         params: dict[str, Any] | None,
         json_body: dict[str, Any] | None,
     ) -> tuple[int, Any]:
-        """One request; returns (status, parsed body). Raises PodHomeApiError for any other
-        4xx/5xx and PodHomeConnectionError if no response arrives."""
+        """Make one request and return the status and the parsed body.
+
+        Raises PodHomeApiError for any 4xx or 5xx other than 401 and 403, and PodHomeConnectionError
+        if no response arrives.
+        """
         token = await self._auth.async_get_id_token()
         url = self._base_url + path
         try:
@@ -104,9 +114,13 @@ class PodHomeApiClient:
     async def _async_delete(self, path: str) -> None:
         await self._async_write("DELETE", path, None)
 
-    async def _async_post_for_response(self, path: str, json_body: dict[str, Any]) -> dict[str, Any]:
-        """Returns the parsed response body (needed by the api3 session endpoint, whose
-        response body is the entire point of calling it)."""
+    async def _async_post_for_response(
+        self, path: str, json_body: dict[str, Any]
+    ) -> dict[str, Any]:
+        """POST and return the parsed response body.
+
+        Raises PodHomeApiError if the body isn't a JSON object.
+        """
         status, body = await self._async_request("POST", path, json_body=json_body)
         if not isinstance(body, dict):
             raise PodHomeApiError(status, body)
@@ -174,32 +188,36 @@ class PodHomeApiClient:
 
     async def async_charger_detail_arch5(self, ppid: str) -> dict[str, Any] | None:
         """GET /chargers/arch5/{ppid} - only populated for newer hardware generations."""
-        return cast(
-            "dict[str, Any] | None", await self._async_get(f"/chargers/arch5/{ppid}")
-        )
+        return cast("dict[str, Any] | None", await self._async_get(f"/chargers/arch5/{ppid}"))
 
     async def async_firmware(self, unit_id: int) -> dict[str, Any] | None:
-        """GET /api3/v5/units/{unitId}/firmware, unitId-addressed. Confirmed live: `data:
-        [{serialNumber, versionInfo: {architecture, details, manifestId}, updateStatus:
-        {isUpdateAvailable}}]`."""
+        """GET /api3/v5/units/{unitId}/firmware, addressed by unitId.
+
+        Response: `data: [{serialNumber, versionInfo: {architecture, details, manifestId},
+        updateStatus: {isUpdateAvailable}}]`.
+        """
         return cast(
             "dict[str, Any] | None",
             await self._async_get(f"/api3/v5/units/{unit_id}/firmware"),
         )
 
-    async def async_pod_detail_api3(self, pod_id: int, include: str | None = None) -> dict[str, Any]:
-        """GET /api3/v5/pods/{podId}. podId is not unitId or ppid - obtain it from
-        async_api3_pods() first."""
+    async def async_pod_detail_api3(
+        self, pod_id: int, include: str | None = None
+    ) -> dict[str, Any]:
+        """GET /api3/v5/pods/{podId}.
+
+        podId is neither unitId nor ppid: get it from async_api3_pods() first.
+        """
         params = {"include": include} if include else None
-        return cast(
-            dict[str, Any], await self._async_get(f"/api3/v5/pods/{pod_id}", params)
-        )
+        return cast(dict[str, Any], await self._async_get(f"/api3/v5/pods/{pod_id}", params))
 
     async def async_create_api3_session(self, email: str, password: str) -> dict[str, Any]:
-        """POST /api3/v5/sessions - prerequisite for other api3/v5 calls. Needs the Firebase
-        bearer token (handled automatically) plus the plain email/password again in the body.
-        Returns `{"sessions": {"user_id": ..., "id": ...}}`; `user_id` is what async_api3_pods()
-        needs. NOT YET CALLED live."""
+        """POST /api3/v5/sessions, a prerequisite for the other api3/v5 calls.
+
+        Needs the Firebase bearer token (handled automatically) and the plain email and password
+        again in the body. Returns `{"sessions": {"user_id": ..., "id": ...}}`; `user_id` is what
+        async_api3_pods() needs.
+        """
         return await self._async_post_for_response(
             "/api3/v5/sessions", {"email": email, "password": password}
         )
@@ -207,24 +225,26 @@ class PodHomeApiClient:
     async def async_api3_pods(
         self, user_id: int, *, perpage: int = 5, page: int = 1, include: str | None = None
     ) -> dict[str, Any]:
-        """GET /api3/v5/users/{userId}/pods. `user_id` is the api3 user id from
-        async_create_api3_session(). Confirmed live: `include=charges` is accepted but always
-        returns an empty list - charges are a separate endpoint, see async_api3_charges()."""
+        """GET /api3/v5/users/{userId}/pods.
+
+        `user_id` is the api3 user id from async_create_api3_session(). `include=charges` is
+        accepted but always returns an empty list: charges are a separate endpoint, see
+        async_api3_charges().
+        """
         params: dict[str, Any] = {"perpage": perpage, "page": page}
         if include:
             params["include"] = include
-        return cast(
-            dict[str, Any], await self._async_get(f"/api3/v5/users/{user_id}/pods", params)
-        )
+        return cast(dict[str, Any], await self._async_get(f"/api3/v5/users/{user_id}/pods", params))
 
     async def async_api3_charges(
         self, user_id: int, *, perpage: int = 5, page: int = 1
     ) -> dict[str, Any]:
-        """GET /api3/v5/users/{userId}/charges - source for charge history/current-session data.
-        Returns `{"charges": [...]}`; each entry has `id`, `kwh_used`, `duration`, `starts_at`,
-        `ends_at`, `energy_cost`, `charging_duration`, `billing_event`, `location`, `pod`,
-        `organisation` - `ends_at: null` with a live `kwh_used` marks the current session.
-        NOT YET CALLED live."""
+        """GET /api3/v5/users/{userId}/charges, the charge history and current session.
+
+        Returns `{"charges": [...]}`. Each entry has `id`, `kwh_used`, `duration`, `starts_at`,
+        `ends_at`, `energy_cost`, `charging_duration`, `billing_event`, `location`, `pod` and
+        `organisation`. `ends_at: null` with a live `kwh_used` marks the current session.
+        """
         return cast(
             dict[str, Any],
             await self._async_get(
@@ -255,20 +275,21 @@ class PodHomeApiClient:
 
     async def async_get_charge_overrides(self, ppid: str) -> dict[str, Any]:
         """GET /chargers/{ppid}/charge-overrides - reads the current override state."""
-        return cast(
-            dict[str, Any], await self._async_get(f"/chargers/{ppid}/charge-overrides")
-        )
+        return cast(dict[str, Any], await self._async_get(f"/chargers/{ppid}/charge-overrides"))
 
     async def async_create_charge_override(
         self, ppid: str, requested_at: datetime.datetime, end_at: datetime.datetime | None
     ) -> None:
-        """POST /chargers/{ppid}/charge-overrides - triggers a boost ("Charge Now").
-        `requestedAt` required, `endAt` nullable (`ChargeOverrideRequestDTO`) - but an explicit
-        `endAt: null` is rejected (403). A future `requestedAt` is stored as sent, and the
+        """POST /chargers/{ppid}/charge-overrides, which triggers a boost ("Charge Now").
+
+        `requestedAt` is required and `endAt` is nullable (`ChargeOverrideRequestDTO`), but an
+        explicit `endAt: null` is rejected (403). A future `requestedAt` is stored as sent, and the
         entry's `receivedAt` copies it. Creating an override sets `deletedAt` on the existing one.
         An override created with the cable unplugged survives until plug-in. The charger starts it
         at its first check-in at or after `requestedAt`, not before, even when plugged in earlier.
-        WRITE ENDPOINT with a real physical effect on the charger."""
+
+        WRITE ENDPOINT with a real physical effect on the charger.
+        """
         await self._async_post(
             f"/chargers/{ppid}/charge-overrides",
             {
@@ -278,32 +299,42 @@ class PodHomeApiClient:
         )
 
     async def async_set_always_on(self, ppid: str, requested_at: datetime.datetime) -> None:
-        """POST /chargers/{ppid}/charge-overrides - switches Basic Charging to Always On
-        (indefinite charging, ignoring the schedule). The body must OMIT `endAt` entirely, not
-        even as `null` - an explicit `endAt: null` is rejected (403) despite the OpenAPI schema
-        describing them as equivalent. WRITE ENDPOINT with a real physical effect on the
-        charger."""
+        """POST /chargers/{ppid}/charge-overrides, which switches Basic Charging to Always On.
+
+        Always On charges indefinitely, ignoring the schedule. The body must omit `endAt` entirely:
+        an explicit `endAt: null` is rejected (403) even though the OpenAPI schema describes them as
+        equivalent.
+
+        WRITE ENDPOINT with a real physical effect on the charger.
+        """
         await self._async_post(
             f"/chargers/{ppid}/charge-overrides", {"requestedAt": requested_at.isoformat()}
         )
 
     async def async_delete_charge_override(self, ppid: str) -> None:
-        """DELETE /chargers/{ppid}/charge-overrides - cancels the active boost or Always On
-        override. WRITE ENDPOINT with a real physical effect on the charger."""
+        """DELETE /chargers/{ppid}/charge-overrides, cancelling the active boost or Always On.
+
+        WRITE ENDPOINT with a real physical effect on the charger.
+        """
         await self._async_delete(f"/chargers/{ppid}/charge-overrides")
 
     async def async_get_remote_lock_status(self, ppid: str) -> dict[str, Any]:
-        """GET /remote-lock/{ppid} - reads the current lock state (`RemoteLockDTO`:
-        `{"offMode": bool | None}`). `offMode: null` confirmed live for a charger model that
-        doesn't support Remote Lock (a Solo 3, not 3S) - not just "not yet set"."""
+        """GET /remote-lock/{ppid}, the current lock state.
+
+        Response (`RemoteLockDTO`): `{"offMode": bool | None}`. `offMode: null` is what a charger
+        model without Remote Lock returns (a Solo 3, not a 3S), not just "not yet set".
+        """
         return cast(dict[str, Any], await self._async_get(f"/remote-lock/{ppid}"))
 
     async def async_set_remote_lock(self, ppid: str, off_mode: bool) -> None:
-        """POST /remote-lock/{ppid} - sets Remote Lock (`RemoteLockDTO`: `{"offMode": bool}`).
-        `true` engages Remote Lock (blocks starting a new session); `false` unlocks. Returns 501
-        for a charger model that doesn't support Remote Lock - not confirmed live, no 3S-hardware
-        account available to test. WRITE ENDPOINT with a real physical-access effect on the
-        charger."""
+        """POST /remote-lock/{ppid}, setting Remote Lock.
+
+        Body (`RemoteLockDTO`): `{"offMode": bool}`. `true` engages Remote Lock, which blocks
+        starting a new session; `false` unlocks. Returns 501 for a charger model without Remote
+        Lock. Unconfirmed: no Solo 3S has been available to test.
+
+        WRITE ENDPOINT with a real physical-access effect on the charger.
+        """
         await self._async_post(f"/remote-lock/{ppid}", {"offMode": off_mode})
 
     async def async_warranty(self, ppid: str) -> dict[str, Any]:
@@ -331,9 +362,11 @@ class PodHomeApiClient:
         return cast(dict[str, Any], await self._async_get("/reward-wallet/transactions"))
 
     async def async_smart_charging_chargers_and_vehicles(self) -> list[dict[str, Any]]:
-        """GET /smart-charging/delegated-controls/vehicles - a list, one entry per charger
-        with any linked vehicles (unlike most endpoints here, the response isn't wrapped in a
-        `data` object)."""
+        """GET /smart-charging/delegated-controls/vehicles, one entry per charger.
+
+        Each entry lists the charger's linked vehicles. Unlike most endpoints here, the response
+        isn't wrapped in a `data` object.
+        """
         return cast(
             list[dict[str, Any]],
             await self._async_get("/smart-charging/delegated-controls/vehicles"),
@@ -353,12 +386,15 @@ class PodHomeApiClient:
     async def async_set_vehicle_intents(
         self, ppid: str, vehicle_id: str, intent_details: list[dict[str, Any]]
     ) -> None:
-        """PUT /smart-charging/delegated-controls/{ppid}/vehicles/{vehicleId}/intents - sets a
-        vehicle's per-day Smart Charging targets (Target Charge/Ready By). Body:
+        """PUT /smart-charging/delegated-controls/{ppid}/vehicles/{vehicleId}/intents.
+
+        Sets a vehicle's per-day Smart Charging targets (Target charge and Ready by). Body:
         `{"intentDetails": intent_details}`, each entry `{"dayOfWeek": ..., "chargeByTime":
-        "HH:MM:SS", "chargeKWh": <energy, not percent>}` - see DAY_OF_WEEK_OPTIONS in pod_home's
-        const.py. Not yet exercised against a real account. Real effect: changes what a real
-        vehicle charges to and by when - requires explicit, informed authorization."""
+        "HH:MM:SS", "chargeKWh": <energy, not percent>}`. Unconfirmed: not yet exercised against a
+        real account.
+
+        WRITE ENDPOINT: changes what a real vehicle charges to and by when.
+        """
         await self._async_put(
             f"/smart-charging/delegated-controls/{ppid}/vehicles/{vehicle_id}/intents",
             {"intentDetails": intent_details},
@@ -367,32 +403,35 @@ class PodHomeApiClient:
     async def async_set_vehicle_charge_limit(
         self, ppid: str, vehicle_id: str, charge_limit_percent: float
     ) -> None:
-        """PATCH /smart-charging/delegated-controls/{ppid}/vehicles/{vehicleId} - sets
-        chargeLimitPercent on the vehicle's charge state (Target Charge; a vehicle-level
-        percentage, distinct from the per-day energy figures async_set_vehicle_intents() writes
-        for Ready By). Partial update - no required fields, so sending only chargeLimitPercent
-        is valid. Not yet exercised against a real account. Real effect: changes what percentage
-        a real vehicle charges to - requires explicit, informed authorization."""
+        """PATCH /smart-charging/delegated-controls/{ppid}/vehicles/{vehicleId}.
+
+        Sets chargeLimitPercent on the vehicle's charge state (Target charge): a vehicle-level
+        percentage, distinct from the per-day energy figures async_set_vehicle_intents() writes for
+        Ready by. A partial update: sending only chargeLimitPercent is valid. Unconfirmed: not yet
+        exercised against a real account.
+
+        WRITE ENDPOINT: changes what percentage a real vehicle charges to.
+        """
         await self._async_patch(
             f"/smart-charging/delegated-controls/{ppid}/vehicles/{vehicle_id}",
             {"vehicle": {"chargeState": {"chargeLimitPercent": charge_limit_percent}}},
         )
 
     async def async_set_charge_priority_max_price(self, ppid: str, max_price: float) -> None:
-        """PATCH /smart-charging/delegated-controls/{ppid}/preferences - sets the charger's
-        Charge Priority by writing maxPrice directly (computed client-side from the account's
-        tariff rates - see max_price_for_charging_priority() in pod_home's helpers.py). Partial
-        update - no required fields, so sending only maxPrice is valid. Real effect: changes how
-        Smart Charging prioritizes cost vs. completion - requires explicit, informed
-        authorization."""
+        """PATCH /smart-charging/delegated-controls/{ppid}/preferences.
+
+        Sets the charger's Charge Priority by writing maxPrice directly, computed client-side from
+        the account's tariff rates. A partial update: sending only maxPrice is valid.
+
+        WRITE ENDPOINT: changes how Smart Charging prioritizes cost against completion.
+        """
         await self._async_patch(
             f"/smart-charging/delegated-controls/{ppid}/preferences",
             {"maxPrice": max_price},
         )
 
     async def async_charger_restrictions(self, ppid: str) -> dict[str, Any]:
-        """GET /chargers/{ppid}/restrictions - the charger's allowance based on the
-        authenticated user."""
+        """GET /chargers/{ppid}/restrictions, the allowance for the authenticated user."""
         return cast(dict[str, Any], await self._async_get(f"/chargers/{ppid}/restrictions"))
 
     async def async_charger_model_info(self, ppid: str) -> dict[str, Any]:
@@ -400,21 +439,19 @@ class PodHomeApiClient:
         return cast(dict[str, Any], await self._async_get(f"/chargers/{ppid}/model-info"))
 
     async def async_charger_firmware(self, ppid: str) -> list[dict[str, Any]]:
-        """GET /chargers/{ppid}/firmware, ppid-addressed. Confirmed live: a bare list:
-        `[{serialNumber, versionInfo: {architecture, details, manifestId}, updateStatus:
-        {isUpdateAvailable}}]`."""
-        return cast(
-            list[dict[str, Any]], await self._async_get(f"/chargers/{ppid}/firmware")
-        )
+        """GET /chargers/{ppid}/firmware, addressed by ppid.
+
+        Response is a bare list: `[{serialNumber, versionInfo: {architecture, details, manifestId},
+        updateStatus: {isUpdateAvailable}}]`.
+        """
+        return cast(list[dict[str, Any]], await self._async_get(f"/chargers/{ppid}/firmware"))
 
     async def async_flex_enrolment(self, ppid: str) -> dict[str, Any]:
-        """GET /chargers/{ppid}/flex-enrolment - the charger's enrolment in a grid-flexibility
-        program."""
+        """GET /chargers/{ppid}/flex-enrolment, the charger's grid-flexibility enrolment."""
         return cast(dict[str, Any], await self._async_get(f"/chargers/{ppid}/flex-enrolment"))
 
     async def async_flex_requests(self, ppid: str) -> dict[str, Any]:
-        """GET /chargers/{ppid}/flex-requests - active grid-flexibility requests for this
-        charger."""
+        """GET /chargers/{ppid}/flex-requests, active grid-flexibility requests."""
         return cast(dict[str, Any], await self._async_get(f"/chargers/{ppid}/flex-requests"))
 
     async def async_dno_region(self, ppid: str) -> dict[str, Any]:
@@ -422,14 +459,14 @@ class PodHomeApiClient:
         return cast(dict[str, Any], await self._async_get(f"/chargers/{ppid}/dnoregion"))
 
     async def async_delegated_control(self, ppid: str) -> dict[str, Any]:
-        """GET /smart-charging/delegated-controls/{ppid} - single-charger view. Shape not yet
-        confirmed."""
+        """GET /smart-charging/delegated-controls/{ppid}, the single-charger view.
+
+        The response shape is unconfirmed.
+        """
         return cast(
             dict[str, Any], await self._async_get(f"/smart-charging/delegated-controls/{ppid}")
         )
 
     async def async_vehicle_interventions(self, vehicle_id: str) -> dict[str, Any]:
         """GET /vehicles/{vehicleId}/interventions. Not yet exercised against a real account."""
-        return cast(
-            dict[str, Any], await self._async_get(f"/vehicles/{vehicle_id}/interventions")
-        )
+        return cast(dict[str, Any], await self._async_get(f"/vehicles/{vehicle_id}/interventions"))

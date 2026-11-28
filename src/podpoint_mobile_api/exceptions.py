@@ -1,4 +1,5 @@
 """Exceptions for the podpoint-mobile-api client."""
+
 from __future__ import annotations
 
 
@@ -15,8 +16,10 @@ class PodHomeConnectionError(PodHomeError):
 
 
 class PodHomeApiError(PodHomeError):
-    """An HTTP error response from a Pod Point API. Carries the HTTP status and (parsed, if JSON)
-    response body."""
+    """An HTTP error response from a Pod Point API.
+
+    Carries the HTTP status and the response body, parsed if it was JSON.
+    """
 
     def __init__(self, status: int, body: object) -> None:
         self.status = status

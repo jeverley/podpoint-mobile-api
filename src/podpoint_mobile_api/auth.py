@@ -1,4 +1,5 @@
 """Firebase Identity Toolkit auth for Pod Point's mobile-api."""
+
 from __future__ import annotations
 
 import asyncio
@@ -44,8 +45,10 @@ class PodHomeAuth:
         self._token_lock = asyncio.Lock()
 
     def export_tokens(self) -> dict[str, Any] | None:
-        """Return the current tokens as a plain, JSON-serializable dict, or None if nothing's
-        been obtained yet."""
+        """Return the current tokens as a JSON-serializable dict.
+
+        Returns None if nothing has been obtained yet.
+        """
         if self._refresh_token is None or self._expires_at is None:
             return None
         return {
@@ -55,9 +58,11 @@ class PodHomeAuth:
         }
 
     def import_tokens(self, data: dict[str, Any] | None) -> None:
-        """Restore previously-exported tokens. Call once, right after construction, before the
-        first async_get_id_token() - lets that first call refresh instead of doing a full
-        sign-in. Malformed/partial data is ignored, not an error."""
+        """Restore previously exported tokens.
+
+        Call once, right after construction and before the first async_get_id_token(), so that call
+        refreshes instead of doing a full sign-in. Malformed or partial data is ignored.
+        """
         if not isinstance(data, dict):
             return
         refresh_token = data.get("refresh_token")
@@ -162,7 +167,9 @@ class PodHomeAuth:
             self._refresh_token = body.get("refresh_token", self._refresh_token)
             self._expires_at = datetime.utcnow() + timedelta(seconds=int(body["expires_in"]))
         except (KeyError, TypeError, ValueError) as exc:
-            raise PodHomeAuthError(f"Firebase token refresh returned an unexpected body: {exc}") from exc
+            raise PodHomeAuthError(
+                f"Firebase token refresh returned an unexpected body: {exc}"
+            ) from exc
 
     def _apply_token_response(self, body: dict[str, Any]) -> None:
         self._id_token = body["idToken"]
@@ -171,7 +178,8 @@ class PodHomeAuth:
         # None (rather than a guessed lifetime) makes _is_expiring() treat the token as already
         # expiring, forcing a refresh/re-sign-in on the next call instead of trusting a guess.
         self._expires_at = (
-            datetime.utcnow() + timedelta(seconds=int(expires_in)) if expires_in is not None
+            datetime.utcnow() + timedelta(seconds=int(expires_in))
+            if expires_in is not None
             else None
         )
 
@@ -185,8 +193,10 @@ async def _read_json(resp: aiohttp.ClientResponse) -> Any:
 
 
 def _rejected(prefix: str, status: int, body: Any) -> PodHomeAuthError | PodHomeConnectionError:
-    """A non-200 Firebase response; server errors and rate limiting aren't a credential
-    rejection."""
+    """A non-200 Firebase response as an exception.
+
+    Server errors and rate limiting aren't a credential rejection.
+    """
     err = body.get("error", body) if isinstance(body, dict) else body
     message = f"{prefix}: {status} {err}"
     if status >= 500 or status == 429 or "TOO_MANY_ATTEMPTS" in str(err):

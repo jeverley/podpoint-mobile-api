@@ -1,5 +1,6 @@
 """Tests for PodHomeApiClient's HTTP status/error-body classification against the real
 implementation (see _fakes.py for the scripted aiohttp.ClientSession stand-in) - no network I/O."""
+
 from __future__ import annotations
 
 from typing import cast
@@ -16,10 +17,9 @@ from ._fakes import FakeResponse, FakeSession, RaisesClientError, RaisesTimeout
 
 
 def _client(session: FakeSession) -> PodHomeApiClient:
-    auth = cast(PodHomeAuth, AsyncMock())
+    auth = MagicMock(spec=PodHomeAuth)
     auth.async_get_id_token = AsyncMock(return_value="a-token")
-    auth.invalidate_id_token = MagicMock()
-    return PodHomeApiClient(cast(aiohttp.ClientSession, session), auth)
+    return PodHomeApiClient(cast(aiohttp.ClientSession, session), cast(PodHomeAuth, auth))
 
 
 async def test_get_returns_parsed_body_on_success() -> None:
@@ -32,7 +32,9 @@ async def test_get_returns_parsed_body_on_success() -> None:
 
 @pytest.mark.parametrize("status", [401, 403])
 async def test_get_rejected_twice_raises_auth_error(status: int) -> None:
-    session = FakeSession([FakeResponse(status, {"error": "x"}), FakeResponse(status, {"error": "x"})])
+    session = FakeSession(
+        [FakeResponse(status, {"error": "x"}), FakeResponse(status, {"error": "x"})]
+    )
     client = _client(session)
 
     with pytest.raises(PodHomeAuthError):
@@ -88,16 +90,17 @@ async def test_write_401_raises_auth_error() -> None:
         await client.async_delete_charge_override("PSL-000001")
 
 
-async def test_write_success_returns_none() -> None:
-    client = _client(FakeSession([FakeResponse(204, None)]))
+async def test_write_success_completes_without_a_body() -> None:
+    session = FakeSession([FakeResponse(204, None)])
+    client = _client(session)
 
-    assert await client.async_delete_charge_override("PSL-000001") is None
+    await client.async_delete_charge_override("PSL-000001")
+
+    assert len(session.calls) == 1
 
 
 async def test_post_for_response_returns_parsed_body() -> None:
-    client = _client(
-        FakeSession([FakeResponse(200, {"sessions": {"user_id": 1, "id": "s1"}})])
-    )
+    client = _client(FakeSession([FakeResponse(200, {"sessions": {"user_id": 1, "id": "s1"}})]))
 
     result = await client.async_create_api3_session("driver@example.com", "hunter2")
 
