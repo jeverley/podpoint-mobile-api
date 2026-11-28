@@ -192,3 +192,38 @@ async def test_invalidate_with_a_stale_token_keeps_the_current_one() -> None:
 
     assert await auth.async_get_id_token() == "id1"
     assert len(session.calls) == 1
+
+
+@pytest.mark.parametrize(
+    "expires_at", ["2099-01-01T00:00:00", "2099-01-01T00:00:00+00:00", "2099-01-01T01:00:00+01:00"]
+)
+async def test_imported_token_that_has_not_expired_is_used_without_a_request(
+    expires_at: str,
+) -> None:
+    session = FakeSession([])
+    auth = _auth(session)
+    auth.import_tokens({"id_token": "saved", "refresh_token": "ref1", "expires_at": expires_at})
+
+    assert await auth.async_get_id_token() == "saved"
+    assert session.calls == []
+
+
+async def test_imported_expiry_that_is_not_a_timestamp_is_ignored() -> None:
+    session = FakeSession([FakeResponse(200, {"id_token": "fresh", "expires_in": "3600"})])
+    auth = _auth(session)
+    auth.import_tokens({"id_token": "saved", "refresh_token": "ref1", "expires_at": 12345})
+
+    assert await auth.async_get_id_token() == "fresh"
+
+
+async def test_exported_expiry_carries_a_utc_offset() -> None:
+    session = FakeSession(
+        [FakeResponse(200, {"idToken": "id1", "refreshToken": "ref1", "expiresIn": "3600"})]
+    )
+    auth = _auth(session)
+    await auth.async_get_id_token()
+
+    tokens = auth.export_tokens()
+
+    assert tokens is not None
+    assert tokens["expires_at"].endswith("+00:00")

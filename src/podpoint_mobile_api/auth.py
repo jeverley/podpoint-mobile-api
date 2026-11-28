@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import aiohttp
@@ -72,9 +72,12 @@ class PodPointMobileAuth:
         self._id_token = data.get("id_token")
         expires_at = data.get("expires_at")
         try:
-            self._expires_at = datetime.fromisoformat(expires_at) if expires_at else None
-        except ValueError:
-            self._expires_at = None
+            parsed = datetime.fromisoformat(expires_at) if expires_at else None
+        except (TypeError, ValueError):
+            parsed = None
+        if parsed is not None and parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=UTC)
+        self._expires_at = parsed
 
     async def async_get_id_token(self) -> str:
         """Return a valid id token, signing in or refreshing first if needed."""
@@ -118,7 +121,7 @@ class PodPointMobileAuth:
     def _is_expiring(self) -> bool:
         if self._expires_at is None:
             return True
-        return datetime.utcnow() >= (self._expires_at - TOKEN_REFRESH_MARGIN)
+        return datetime.now(UTC) >= (self._expires_at - TOKEN_REFRESH_MARGIN)
 
     async def _async_sign_in(self) -> None:
         try:
@@ -170,7 +173,7 @@ class PodPointMobileAuth:
         try:
             self._id_token = body["id_token"]
             self._refresh_token = body.get("refresh_token", self._refresh_token)
-            self._expires_at = datetime.utcnow() + timedelta(seconds=int(body["expires_in"]))
+            self._expires_at = datetime.now(UTC) + timedelta(seconds=int(body["expires_in"]))
         except (KeyError, TypeError, ValueError) as exc:
             raise PodPointMobileAuthError(
                 f"Firebase token refresh returned an unexpected body: {exc}"
@@ -183,7 +186,7 @@ class PodPointMobileAuth:
         # None (rather than a guessed lifetime) makes _is_expiring() treat the token as already
         # expiring, forcing a refresh/re-sign-in on the next call instead of trusting a guess.
         self._expires_at = (
-            datetime.utcnow() + timedelta(seconds=int(expires_in))
+            datetime.now(UTC) + timedelta(seconds=int(expires_in))
             if expires_in is not None
             else None
         )
