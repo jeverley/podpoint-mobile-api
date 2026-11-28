@@ -1,0 +1,11 @@
+name: Feature request
+description: Support for something the Pod Home app can do.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: request
+    attributes:
+      label: What you would like
+      description: What the app does that the library doesn't.
+    validations:
+      required: true

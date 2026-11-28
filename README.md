@@ -1,43 +1,79 @@
 # podpoint-mobile-api
 
-Async Python client for `mobile-api.pod-point.com`, the backend behind Pod Point's "Pod Home"
-app - as distinct from the legacy `api.pod-point.com/v4` API the community `pod_point` Home
-Assistant integration targets. No Home Assistant dependency; just `aiohttp`.
+[![CI](https://github.com/jeverley/podpoint-mobile-api/actions/workflows/ci.yml/badge.svg)](https://github.com/jeverley/podpoint-mobile-api/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/podpoint-mobile-api.svg)](https://pypi.org/project/podpoint-mobile-api/)
+[![Python](https://img.shields.io/pypi/pyversions/podpoint-mobile-api.svg)](https://pypi.org/project/podpoint-mobile-api/)
+[![License](https://img.shields.io/pypi/l/podpoint-mobile-api.svg)](LICENSE)
 
-Extracted from the `pod_home` Home Assistant integration's `custom_components/pod_home/api/`
-into its own package, following the pattern most platinum-tier HA integrations with a
-meaningful API surface use (e.g. `ohme` on PyPI, maintained by the same person as the `ohme`
-HA integration) - keeps the client independently usable/testable, and satisfies HA's
-`dependency-transparency`/`async-dependency` quality-scale rules, which only have something to
-check once an external dependency like this actually exists.
+Unofficial async Python client for the API behind Pod Point's Pod Home app
+(`mobile-api.pod-point.com`). It signs in with your Pod Home email and password, and its only
+dependency is `aiohttp`.
+
+> This is an unofficial library. It is not affiliated with, endorsed by or supported by Pod
+> Point. It uses the same service as the Pod Home app and can stop working at any time. Use it at
+> your own risk. Pod Point and Pod Home are trademarks of their owners.
+
+It is the client behind the [Pod Home integration for Home Assistant](https://github.com/jeverley/ha-pod-home).
+
+## Installation
+
+```console
+$ pip install podpoint-mobile-api
+```
+
+Python 3.12 or later.
 
 ## Usage
 
 ```python
 import aiohttp
-from podpoint_mobile_api import PodHomeAuth, PodHomeApiClient
 
-async with aiohttp.ClientSession() as session:
-    auth = PodHomeAuth(session, "you@example.com", "your-password")
-    api = PodHomeApiClient(session, auth)
-    chargers = await api.async_list_chargers()
+from podpoint_mobile_api import PodHomeApiClient, PodHomeAuth
+
+
+async def main() -> None:
+    async with aiohttp.ClientSession() as session:
+        auth = PodHomeAuth(session, "you@example.com", "your-password")
+        api = PodHomeApiClient(session, auth)
+        for charger in await api.async_list_chargers():
+            print(charger["ppid"])
 ```
 
-## Status
+`PodHomeAuth` signs in and refreshes the Firebase token as needed. It never stores tokens
+itself: save `auth.export_tokens()` (a JSON-serializable dict) and pass it back with
+`auth.import_tokens()` after construction to skip the password sign-in on the next start.
 
-Read-only. `charge-overrides` (charge now) and `remote-lock` (cable lock) are real, confirmed
-endpoints (see the parent project's findings notes) but deliberately not implemented here yet -
-they have real physical side effects on the charger and haven't been tested live.
+## What it covers
 
-## Local development
+Reading a charger's connectivity, charges and statistics, tariffs, schedules, firmware,
+smart-charging preferences and vehicles, and the account's balance and rewards. Writing a charge
+override (a boost), Always on, remote lock, a vehicle's charge limit and Ready by, and the Smart
+Charging price limit. The write methods change what a real charger does, so call them only on
+purpose. Remote lock is a Solo 3S feature and is untested on real hardware.
 
-```bash
-pip install -e .
+## Errors
+
+Every error derives from `PodHomeError`:
+
+| Exception | Meaning |
+|---|---|
+| `PodHomeAuthError` | The credentials were rejected. |
+| `PodHomeConnectionError` | No response, a timeout, a server error, or rate limiting. Retry later. |
+| `PodHomeApiError` | Any other HTTP error response. It carries the `status` and the parsed `body`. |
+
+## Development
+
+Install [Poetry](https://python-poetry.org/), then:
+
+```console
+$ poetry install
+$ poetry run pre-commit install
+$ poetry run pytest
 ```
 
-Then the dev/test scripts under the parent project's `scratch/` can import `podpoint_mobile_api`
-directly instead of the old sys.modules-stubbing workaround.
+The tests use a scripted stand-in for the aiohttp session, so they need no Pod Point account.
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Not yet published anywhere pip-installable (no PyPI release, no tagged git release) - the
-parent integration's `manifest.json` can't reference this as a real `requirements` entry until
-that's done.
+## License
+
+Apache-2.0. See [LICENSE](LICENSE).
