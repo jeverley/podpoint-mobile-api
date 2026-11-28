@@ -5,9 +5,13 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, cast
+from unittest.mock import AsyncMock, MagicMock
 
 import aiohttp
+
+from podpoint_mobile_api.auth import PodPointMobileAuth
+from podpoint_mobile_api.client import PodPointMobileApiClient
 
 
 class FakeResponse:
@@ -82,3 +86,12 @@ class FakeSession:
 
     def request(self, *args: Any, **kwargs: Any) -> Any:
         return self._next("request", args, kwargs)
+
+
+def make_client(session: FakeSession) -> PodPointMobileApiClient:
+    """A client whose auth always hands out "a-token", over a scripted session."""
+    auth = MagicMock(spec=PodPointMobileAuth)
+    auth.async_get_id_token = AsyncMock(return_value="a-token")
+    return PodPointMobileApiClient(
+        cast(aiohttp.ClientSession, session), cast(PodPointMobileAuth, auth)
+    )

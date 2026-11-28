@@ -3,7 +3,7 @@ aiohttp.ClientSession stand-in) - no network I/O."""
 
 from __future__ import annotations
 
-from typing import cast
+from typing import Any, cast
 from unittest.mock import MagicMock
 
 import aiohttp
@@ -227,3 +227,35 @@ async def test_exported_expiry_carries_a_utc_offset() -> None:
 
     assert tokens is not None
     assert tokens["expires_at"].endswith("+00:00")
+
+
+async def test_token_change_callback_receives_the_exported_tokens() -> None:
+    saved: list[dict[str, Any]] = []
+    session = FakeSession(
+        [FakeResponse(200, {"idToken": "id1", "refreshToken": "ref1", "expiresIn": "3600"})]
+    )
+    auth = PodPointMobileAuth(
+        cast(aiohttp.ClientSession, session),
+        "driver@example.com",
+        "hunter2",
+        on_token_change=saved.append,
+    )
+
+    await auth.async_get_id_token()
+
+    assert len(saved) == 1
+    assert saved[0]["id_token"] == "id1"
+    assert saved[0]["refresh_token"] == "ref1"
+    assert saved[0]["expires_at"].endswith("+00:00")
+
+
+@pytest.mark.parametrize("data", [None, "not a dict", {"id_token": "saved"}, {"refresh_token": ""}])
+async def test_unusable_imported_tokens_are_ignored(data: Any) -> None:
+    session = FakeSession(
+        [FakeResponse(200, {"idToken": "id1", "refreshToken": "ref1", "expiresIn": "3600"})]
+    )
+    auth = _auth(session)
+    auth.import_tokens(data)
+
+    assert await auth.async_get_id_token() == "id1"
+    assert session.calls[0][0] == "post"
