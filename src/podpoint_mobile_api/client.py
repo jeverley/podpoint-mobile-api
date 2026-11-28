@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime
 from typing import Any, cast
+from urllib.parse import quote
 
 import aiohttp
 
@@ -20,6 +21,12 @@ from .exceptions import (
     PodPointMobileAuthError,
     PodPointMobileConnectionError,
 )
+
+
+def _q(value: object) -> str:
+    """Escape a value for use as one URL path segment."""
+    return quote(str(value), safe="")
+
 
 # Statuses that mean the service is unavailable or rate limiting, not a rejected request.
 _CONNECTION_STATUSES = frozenset({429, 502, 503, 504})
@@ -155,16 +162,16 @@ class PodPointMobileApiClient:
     async def async_connectivity_status(self, ppid: str) -> dict[str, Any]:
         """GET /chargers/{ppid}/connectivity-status-v2 - the live status poll."""
         return cast(
-            dict[str, Any], await self._async_get(f"/chargers/{ppid}/connectivity-status-v2")
+            dict[str, Any], await self._async_get(f"/chargers/{_q(ppid)}/connectivity-status-v2")
         )
 
     async def async_manual_schedules(self, ppid: str) -> dict[str, Any]:
         """GET /chargers/{ppid}/manual-schedules."""
-        return cast(dict[str, Any], await self._async_get(f"/chargers/{ppid}/manual-schedules"))
+        return cast(dict[str, Any], await self._async_get(f"/chargers/{_q(ppid)}/manual-schedules"))
 
     async def async_tariffs(self, ppid: str) -> dict[str, Any]:
         """GET /chargers/{ppid}/tariffs."""
-        return cast(dict[str, Any], await self._async_get(f"/chargers/{ppid}/tariffs"))
+        return cast(dict[str, Any], await self._async_get(f"/chargers/{_q(ppid)}/tariffs"))
 
     async def async_charge_statistics(
         self, ppid: str, date_from: datetime.date, date_to: datetime.date
@@ -173,7 +180,7 @@ class PodPointMobileApiClient:
         return cast(
             dict[str, Any],
             await self._async_get(
-                f"/chargers/{ppid}/charge-statistics",
+                f"/chargers/{_q(ppid)}/charge-statistics",
                 {"from": date_from.isoformat(), "to": date_to.isoformat()},
             ),
         )
@@ -204,11 +211,11 @@ class PodPointMobileApiClient:
 
     async def async_security_logs(self, ppid: str) -> dict[str, Any]:
         """GET /chargers/{ppid}/security-logs - paginated event log."""
-        return cast(dict[str, Any], await self._async_get(f"/chargers/{ppid}/security-logs"))
+        return cast(dict[str, Any], await self._async_get(f"/chargers/{_q(ppid)}/security-logs"))
 
     async def async_charger_detail_arch5(self, ppid: str) -> dict[str, Any] | None:
         """GET /chargers/arch5/{ppid} - only populated for newer hardware generations."""
-        return cast("dict[str, Any] | None", await self._async_get(f"/chargers/arch5/{ppid}"))
+        return cast("dict[str, Any] | None", await self._async_get(f"/chargers/arch5/{_q(ppid)}"))
 
     async def async_firmware(self, unit_id: int) -> dict[str, Any] | None:
         """GET /api3/v5/units/{unitId}/firmware, addressed by unitId.
@@ -218,7 +225,7 @@ class PodPointMobileApiClient:
         """
         return cast(
             "dict[str, Any] | None",
-            await self._async_get(f"/api3/v5/units/{unit_id}/firmware"),
+            await self._async_get(f"/api3/v5/units/{_q(unit_id)}/firmware"),
         )
 
     async def async_pod_detail_api3(
@@ -229,7 +236,7 @@ class PodPointMobileApiClient:
         podId is neither unitId nor ppid: get it from async_api3_pods() first.
         """
         params = {"include": include} if include else None
-        return cast(dict[str, Any], await self._async_get(f"/api3/v5/pods/{pod_id}", params))
+        return cast(dict[str, Any], await self._async_get(f"/api3/v5/pods/{_q(pod_id)}", params))
 
     async def async_create_api3_session(self, email: str, password: str) -> dict[str, Any]:
         """POST /api3/v5/sessions, a prerequisite for the other api3/v5 calls.
@@ -254,7 +261,9 @@ class PodPointMobileApiClient:
         params: dict[str, Any] = {"perpage": perpage, "page": page}
         if include:
             params["include"] = include
-        return cast(dict[str, Any], await self._async_get(f"/api3/v5/users/{user_id}/pods", params))
+        return cast(
+            dict[str, Any], await self._async_get(f"/api3/v5/users/{_q(user_id)}/pods", params)
+        )
 
     async def async_api3_charges(
         self, user_id: int, *, perpage: int = 5, page: int = 1
@@ -268,7 +277,7 @@ class PodPointMobileApiClient:
         return cast(
             dict[str, Any],
             await self._async_get(
-                f"/api3/v5/users/{user_id}/charges", {"perpage": perpage, "page": page}
+                f"/api3/v5/users/{_q(user_id)}/charges", {"perpage": perpage, "page": page}
             ),
         )
 
@@ -282,20 +291,22 @@ class PodPointMobileApiClient:
     async def async_smart_schedule_active(self, ppid: str) -> dict[str, Any]:
         """GET /chargers/{ppid}/smart-schedules/active."""
         return cast(
-            dict[str, Any], await self._async_get(f"/chargers/{ppid}/smart-schedules/active")
+            dict[str, Any], await self._async_get(f"/chargers/{_q(ppid)}/smart-schedules/active")
         )
 
     async def async_solar_preferences(self, ppid: str) -> dict[str, Any]:
         """GET /chargers/{ppid}/solar/preferences."""
-        return cast(dict[str, Any], await self._async_get(f"/chargers/{ppid}/solar/preferences"))
+        return cast(
+            dict[str, Any], await self._async_get(f"/chargers/{_q(ppid)}/solar/preferences")
+        )
 
     async def async_charger_subscription(self, ppid: str) -> dict[str, Any]:
         """GET /chargers/{ppid}/subscriptions."""
-        return cast(dict[str, Any], await self._async_get(f"/chargers/{ppid}/subscriptions"))
+        return cast(dict[str, Any], await self._async_get(f"/chargers/{_q(ppid)}/subscriptions"))
 
     async def async_get_charge_overrides(self, ppid: str) -> dict[str, Any]:
         """GET /chargers/{ppid}/charge-overrides - reads the current override state."""
-        return cast(dict[str, Any], await self._async_get(f"/chargers/{ppid}/charge-overrides"))
+        return cast(dict[str, Any], await self._async_get(f"/chargers/{_q(ppid)}/charge-overrides"))
 
     async def async_create_charge_override(
         self, ppid: str, requested_at: datetime.datetime, end_at: datetime.datetime
@@ -312,7 +323,7 @@ class PodPointMobileApiClient:
         WRITE ENDPOINT with a real physical effect on the charger.
         """
         await self._async_post(
-            f"/chargers/{ppid}/charge-overrides",
+            f"/chargers/{_q(ppid)}/charge-overrides",
             {
                 "requestedAt": requested_at.isoformat(),
                 "endAt": end_at.isoformat(),
@@ -329,7 +340,7 @@ class PodPointMobileApiClient:
         WRITE ENDPOINT with a real physical effect on the charger.
         """
         await self._async_post(
-            f"/chargers/{ppid}/charge-overrides", {"requestedAt": requested_at.isoformat()}
+            f"/chargers/{_q(ppid)}/charge-overrides", {"requestedAt": requested_at.isoformat()}
         )
 
     async def async_delete_charge_override(self, ppid: str) -> None:
@@ -337,7 +348,7 @@ class PodPointMobileApiClient:
 
         WRITE ENDPOINT with a real physical effect on the charger.
         """
-        await self._async_delete(f"/chargers/{ppid}/charge-overrides")
+        await self._async_delete(f"/chargers/{_q(ppid)}/charge-overrides")
 
     async def async_get_remote_lock_status(self, ppid: str) -> dict[str, Any]:
         """GET /remote-lock/{ppid}, the current lock state.
@@ -345,7 +356,7 @@ class PodPointMobileApiClient:
         Response (`RemoteLockDTO`): `{"offMode": bool | None}`. `offMode: null` is what a charger
         model without Remote Lock returns (a Solo 3, not a 3S), not just "not yet set".
         """
-        return cast(dict[str, Any], await self._async_get(f"/remote-lock/{ppid}"))
+        return cast(dict[str, Any], await self._async_get(f"/remote-lock/{_q(ppid)}"))
 
     async def async_set_remote_lock(self, ppid: str, off_mode: bool) -> None:
         """POST /remote-lock/{ppid}, setting Remote Lock.
@@ -356,11 +367,11 @@ class PodPointMobileApiClient:
 
         WRITE ENDPOINT with a real physical-access effect on the charger.
         """
-        await self._async_post(f"/remote-lock/{ppid}", {"offMode": off_mode})
+        await self._async_post(f"/remote-lock/{_q(ppid)}", {"offMode": off_mode})
 
     async def async_warranty(self, ppid: str) -> dict[str, Any]:
         """GET /warranties/{ppid}."""
-        return cast(dict[str, Any], await self._async_get(f"/warranties/{ppid}"))
+        return cast(dict[str, Any], await self._async_get(f"/warranties/{_q(ppid)}"))
 
     async def async_access_status(self) -> dict[str, Any]:
         """GET /users/access-status."""
@@ -397,7 +408,7 @@ class PodPointMobileApiClient:
         """GET /smart-charging/delegated-controls/{ppid}/preferences."""
         return cast(
             dict[str, Any],
-            await self._async_get(f"/smart-charging/delegated-controls/{ppid}/preferences"),
+            await self._async_get(f"/smart-charging/delegated-controls/{_q(ppid)}/preferences"),
         )
 
     async def async_subscriptions(self) -> dict[str, Any]:
@@ -417,7 +428,7 @@ class PodPointMobileApiClient:
         WRITE ENDPOINT: changes what a real vehicle charges to and by when.
         """
         await self._async_put(
-            f"/smart-charging/delegated-controls/{ppid}/vehicles/{vehicle_id}/intents",
+            f"/smart-charging/delegated-controls/{_q(ppid)}/vehicles/{_q(vehicle_id)}/intents",
             {"intentDetails": intent_details},
         )
 
@@ -434,7 +445,7 @@ class PodPointMobileApiClient:
         WRITE ENDPOINT: changes what percentage a real vehicle charges to.
         """
         await self._async_patch(
-            f"/smart-charging/delegated-controls/{ppid}/vehicles/{vehicle_id}",
+            f"/smart-charging/delegated-controls/{_q(ppid)}/vehicles/{_q(vehicle_id)}",
             {"vehicle": {"chargeState": {"chargeLimitPercent": charge_limit_percent}}},
         )
 
@@ -447,17 +458,17 @@ class PodPointMobileApiClient:
         WRITE ENDPOINT: changes how Smart Charging prioritizes cost against completion.
         """
         await self._async_patch(
-            f"/smart-charging/delegated-controls/{ppid}/preferences",
+            f"/smart-charging/delegated-controls/{_q(ppid)}/preferences",
             {"maxPrice": max_price},
         )
 
     async def async_charger_restrictions(self, ppid: str) -> dict[str, Any]:
         """GET /chargers/{ppid}/restrictions, the allowance for the authenticated user."""
-        return cast(dict[str, Any], await self._async_get(f"/chargers/{ppid}/restrictions"))
+        return cast(dict[str, Any], await self._async_get(f"/chargers/{_q(ppid)}/restrictions"))
 
     async def async_charger_model_info(self, ppid: str) -> dict[str, Any]:
         """GET /chargers/{ppid}/model-info - a dedicated model-info endpoint."""
-        return cast(dict[str, Any], await self._async_get(f"/chargers/{ppid}/model-info"))
+        return cast(dict[str, Any], await self._async_get(f"/chargers/{_q(ppid)}/model-info"))
 
     async def async_charger_firmware(self, ppid: str) -> list[dict[str, Any]]:
         """GET /chargers/{ppid}/firmware, addressed by ppid.
@@ -465,19 +476,19 @@ class PodPointMobileApiClient:
         Response is a bare list: `[{serialNumber, versionInfo: {architecture, details, manifestId},
         updateStatus: {isUpdateAvailable}}]`.
         """
-        return cast(list[dict[str, Any]], await self._async_get(f"/chargers/{ppid}/firmware"))
+        return cast(list[dict[str, Any]], await self._async_get(f"/chargers/{_q(ppid)}/firmware"))
 
     async def async_flex_enrolment(self, ppid: str) -> dict[str, Any]:
         """GET /chargers/{ppid}/flex-enrolment, the charger's grid-flexibility enrolment."""
-        return cast(dict[str, Any], await self._async_get(f"/chargers/{ppid}/flex-enrolment"))
+        return cast(dict[str, Any], await self._async_get(f"/chargers/{_q(ppid)}/flex-enrolment"))
 
     async def async_flex_requests(self, ppid: str) -> dict[str, Any]:
         """GET /chargers/{ppid}/flex-requests, active grid-flexibility requests."""
-        return cast(dict[str, Any], await self._async_get(f"/chargers/{ppid}/flex-requests"))
+        return cast(dict[str, Any], await self._async_get(f"/chargers/{_q(ppid)}/flex-requests"))
 
     async def async_dno_region(self, ppid: str) -> dict[str, Any]:
         """GET /chargers/{ppid}/dnoregion - the charger's Distribution Network Operator region."""
-        return cast(dict[str, Any], await self._async_get(f"/chargers/{ppid}/dnoregion"))
+        return cast(dict[str, Any], await self._async_get(f"/chargers/{_q(ppid)}/dnoregion"))
 
     async def async_delegated_control(self, ppid: str) -> dict[str, Any]:
         """GET /smart-charging/delegated-controls/{ppid}, the single-charger view.
@@ -485,9 +496,11 @@ class PodPointMobileApiClient:
         The response shape is unconfirmed.
         """
         return cast(
-            dict[str, Any], await self._async_get(f"/smart-charging/delegated-controls/{ppid}")
+            dict[str, Any], await self._async_get(f"/smart-charging/delegated-controls/{_q(ppid)}")
         )
 
     async def async_vehicle_interventions(self, vehicle_id: str) -> dict[str, Any]:
         """GET /vehicles/{vehicleId}/interventions. Not yet exercised against a real account."""
-        return cast(dict[str, Any], await self._async_get(f"/vehicles/{vehicle_id}/interventions"))
+        return cast(
+            dict[str, Any], await self._async_get(f"/vehicles/{_q(vehicle_id)}/interventions")
+        )

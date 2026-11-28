@@ -196,3 +196,23 @@ async def test_post_for_response_with_a_non_json_body_raises_api_error() -> None
 
     with pytest.raises(PodPointMobileApiError):
         await client.async_create_api3_session("you@example.com", "hunter2")
+
+
+async def test_path_segments_are_escaped() -> None:
+    session = FakeSession([FakeResponse(200, {})])
+    client = _client(session)
+
+    await client.async_connectivity_status("PSL/../x?y")
+
+    _method, args, _kwargs = session.calls[0]
+    assert args[1].endswith("/chargers/PSL%2F..%2Fx%3Fy/connectivity-status-v2")
+
+
+async def test_numeric_path_segments_are_unchanged() -> None:
+    session = FakeSession([FakeResponse(200, {})])
+    client = _client(session)
+
+    await client.async_pod_detail_api3(1234)
+
+    _method, args, _kwargs = session.calls[0]
+    assert args[1].endswith("/api3/v5/pods/1234")
