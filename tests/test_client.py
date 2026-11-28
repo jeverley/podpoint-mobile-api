@@ -1,4 +1,4 @@
-"""Tests for PodHomeApiClient's HTTP status/error-body classification against the real
+"""Tests for PodPointMobileApiClient's HTTP status/error-body classification against the real
 implementation (see _fakes.py for the scripted aiohttp.ClientSession stand-in) - no network I/O."""
 
 from __future__ import annotations
@@ -9,17 +9,23 @@ from unittest.mock import AsyncMock, MagicMock
 import aiohttp
 import pytest
 
-from podpoint_mobile_api.auth import PodHomeAuth
-from podpoint_mobile_api.client import PodHomeApiClient
-from podpoint_mobile_api.exceptions import PodHomeApiError, PodHomeAuthError, PodHomeConnectionError
+from podpoint_mobile_api.auth import PodPointMobileAuth
+from podpoint_mobile_api.client import PodPointMobileApiClient
+from podpoint_mobile_api.exceptions import (
+    PodPointMobileApiError,
+    PodPointMobileAuthError,
+    PodPointMobileConnectionError,
+)
 
 from ._fakes import FakeResponse, FakeSession, RaisesClientError, RaisesTimeout
 
 
-def _client(session: FakeSession) -> PodHomeApiClient:
-    auth = MagicMock(spec=PodHomeAuth)
+def _client(session: FakeSession) -> PodPointMobileApiClient:
+    auth = MagicMock(spec=PodPointMobileAuth)
     auth.async_get_id_token = AsyncMock(return_value="a-token")
-    return PodHomeApiClient(cast(aiohttp.ClientSession, session), cast(PodHomeAuth, auth))
+    return PodPointMobileApiClient(
+        cast(aiohttp.ClientSession, session), cast(PodPointMobileAuth, auth)
+    )
 
 
 async def test_get_returns_parsed_body_on_success() -> None:
@@ -37,7 +43,7 @@ async def test_get_rejected_twice_raises_auth_error(status: int) -> None:
     )
     client = _client(session)
 
-    with pytest.raises(PodHomeAuthError):
+    with pytest.raises(PodPointMobileAuthError):
         await client.async_list_chargers()
 
     assert len(session.calls) == 2
@@ -54,7 +60,7 @@ async def test_get_rejected_once_retries_with_fresh_token() -> None:
 async def test_get_500_raises_api_error_with_status() -> None:
     client = _client(FakeSession([FakeResponse(500, {"error": "server error"})]))
 
-    with pytest.raises(PodHomeApiError) as exc_info:
+    with pytest.raises(PodPointMobileApiError) as exc_info:
         await client.async_list_chargers()
 
     assert exc_info.value.status == 500
@@ -63,14 +69,14 @@ async def test_get_500_raises_api_error_with_status() -> None:
 async def test_get_connection_failure_raises_connection_error() -> None:
     client = _client(FakeSession([RaisesClientError()]))
 
-    with pytest.raises(PodHomeConnectionError):
+    with pytest.raises(PodPointMobileConnectionError):
         await client.async_list_chargers()
 
 
 async def test_get_timeout_raises_connection_error() -> None:
     client = _client(FakeSession([RaisesTimeout()]))
 
-    with pytest.raises(PodHomeConnectionError):
+    with pytest.raises(PodPointMobileConnectionError):
         await client.async_list_chargers()
 
 
@@ -86,7 +92,7 @@ async def test_requests_carry_a_total_timeout() -> None:
 async def test_write_401_raises_auth_error() -> None:
     client = _client(FakeSession([FakeResponse(401, None), FakeResponse(401, None)]))
 
-    with pytest.raises(PodHomeAuthError):
+    with pytest.raises(PodPointMobileAuthError):
         await client.async_delete_charge_override("PSL-000001")
 
 
@@ -110,5 +116,5 @@ async def test_post_for_response_returns_parsed_body() -> None:
 async def test_post_for_response_non_dict_body_raises_api_error() -> None:
     client = _client(FakeSession([FakeResponse(200, ["not", "a", "dict"])]))
 
-    with pytest.raises(PodHomeApiError):
+    with pytest.raises(PodPointMobileApiError):
         await client.async_create_api3_session("driver@example.com", "hunter2")

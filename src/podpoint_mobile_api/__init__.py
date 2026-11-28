@@ -2,17 +2,22 @@
 
 from __future__ import annotations
 
-from .auth import PodHomeAuth
-from .client import PodHomeApiClient
-from .exceptions import PodHomeApiError, PodHomeAuthError, PodHomeConnectionError, PodHomeError
+from .auth import PodPointMobileAuth
+from .client import PodPointMobileApiClient
+from .exceptions import (
+    PodPointMobileApiError,
+    PodPointMobileAuthError,
+    PodPointMobileConnectionError,
+    PodPointMobileError,
+)
 
 __version__ = "0.0.0"
 
 __all__ = [
-    "PodHomeApiClient",
-    "PodHomeApiError",
-    "PodHomeAuth",
-    "PodHomeAuthError",
-    "PodHomeConnectionError",
-    "PodHomeError",
+    "PodPointMobileApiClient",
+    "PodPointMobileApiError",
+    "PodPointMobileAuth",
+    "PodPointMobileAuthError",
+    "PodPointMobileConnectionError",
+    "PodPointMobileError",
 ]

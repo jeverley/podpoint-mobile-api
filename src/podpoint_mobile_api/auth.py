@@ -16,10 +16,10 @@ from .const import (
     REQUEST_TIMEOUT_SECONDS,
     TOKEN_REFRESH_MARGIN,
 )
-from .exceptions import PodHomeAuthError, PodHomeConnectionError
+from .exceptions import PodPointMobileAuthError, PodPointMobileConnectionError
 
 
-class PodHomeAuth:
+class PodPointMobileAuth:
     """Holds a Firebase session for one Pod Point account and keeps the id token fresh."""
 
     def __init__(
@@ -88,7 +88,7 @@ class PodHomeAuth:
                         # self._id_token None on success.
                         assert self._id_token is not None
                         return self._id_token
-                    except PodHomeAuthError:
+                    except PodPointMobileAuthError:
                         pass  # refresh token itself may have expired - fall back to sign-in
                 await self._async_sign_in()
                 self._notify_token_change()
@@ -131,14 +131,14 @@ class PodHomeAuth:
                 if resp.status != 200:
                     raise _rejected("Firebase sign-in failed", resp.status, body)
         except (aiohttp.ClientError, TimeoutError) as exc:
-            raise PodHomeConnectionError(
+            raise PodPointMobileConnectionError(
                 f"Firebase sign-in request failed: {str(exc) or type(exc).__name__}"
             ) from exc
 
         try:
             self._apply_token_response(body)
         except (KeyError, TypeError, ValueError) as exc:
-            raise PodHomeConnectionError(
+            raise PodPointMobileConnectionError(
                 f"Firebase sign-in returned an unexpected body: {exc}"
             ) from exc
 
@@ -157,7 +157,7 @@ class PodHomeAuth:
                 if resp.status != 200:
                     raise _rejected("Firebase token refresh failed", resp.status, body)
         except (aiohttp.ClientError, TimeoutError) as exc:
-            raise PodHomeConnectionError(
+            raise PodPointMobileConnectionError(
                 f"Firebase token refresh request failed: {str(exc) or type(exc).__name__}"
             ) from exc
 
@@ -167,7 +167,7 @@ class PodHomeAuth:
             self._refresh_token = body.get("refresh_token", self._refresh_token)
             self._expires_at = datetime.utcnow() + timedelta(seconds=int(body["expires_in"]))
         except (KeyError, TypeError, ValueError) as exc:
-            raise PodHomeAuthError(
+            raise PodPointMobileAuthError(
                 f"Firebase token refresh returned an unexpected body: {exc}"
             ) from exc
 
@@ -192,7 +192,9 @@ async def _read_json(resp: aiohttp.ClientResponse) -> Any:
         return None
 
 
-def _rejected(prefix: str, status: int, body: Any) -> PodHomeAuthError | PodHomeConnectionError:
+def _rejected(
+    prefix: str, status: int, body: Any
+) -> PodPointMobileAuthError | PodPointMobileConnectionError:
     """A non-200 Firebase response as an exception.
 
     Server errors and rate limiting aren't a credential rejection.
@@ -200,5 +202,5 @@ def _rejected(prefix: str, status: int, body: Any) -> PodHomeAuthError | PodHome
     err = body.get("error", body) if isinstance(body, dict) else body
     message = f"{prefix}: {status} {err}"
     if status >= 500 or status == 429 or "TOO_MANY_ATTEMPTS" in str(err):
-        return PodHomeConnectionError(message)
-    return PodHomeAuthError(message)
+        return PodPointMobileConnectionError(message)
+    return PodPointMobileAuthError(message)

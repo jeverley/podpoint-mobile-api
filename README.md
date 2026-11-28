@@ -28,18 +28,18 @@ Python 3.12 or later.
 ```python
 import aiohttp
 
-from podpoint_mobile_api import PodHomeApiClient, PodHomeAuth
+from podpoint_mobile_api import PodPointMobileApiClient, PodPointMobileAuth
 
 
 async def main() -> None:
     async with aiohttp.ClientSession() as session:
-        auth = PodHomeAuth(session, "you@example.com", "your-password")
-        api = PodHomeApiClient(session, auth)
+        auth = PodPointMobileAuth(session, "you@example.com", "your-password")
+        api = PodPointMobileApiClient(session, auth)
         for charger in await api.async_list_chargers():
             print(charger["ppid"])
 ```
 
-`PodHomeAuth` signs in and refreshes the Firebase token as needed. It never stores tokens
+`PodPointMobileAuth` signs in and refreshes the Firebase token as needed. It never stores tokens
 itself: save `auth.export_tokens()` (a JSON-serializable dict) and pass it back with
 `auth.import_tokens()` after construction to skip the password sign-in on the next start.
 
@@ -53,13 +53,13 @@ purpose. Remote lock is a Solo 3S feature and is untested on real hardware.
 
 ## Errors
 
-Every error derives from `PodHomeError`:
+Every error derives from `PodPointMobileError`:
 
 | Exception | Meaning |
 |---|---|
-| `PodHomeAuthError` | The credentials were rejected. |
-| `PodHomeConnectionError` | No response, a timeout, a server error, or rate limiting. Retry later. |
-| `PodHomeApiError` | Any other HTTP error response. It carries the `status` and the parsed `body`. |
+| `PodPointMobileAuthError` | The credentials were rejected. |
+| `PodPointMobileConnectionError` | No response, a timeout, a server error, or rate limiting. Retry later. |
+| `PodPointMobileApiError` | Any other HTTP error response. It carries the `status` and the parsed `body`. |
 
 ## Development
 

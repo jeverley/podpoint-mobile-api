@@ -1,4 +1,4 @@
-"""Tests for PodHomeAuth against the real implementation (see _fakes.py for the scripted
+"""Tests for PodPointMobileAuth against the real implementation (see _fakes.py for the scripted
 aiohttp.ClientSession stand-in) - no network I/O."""
 
 from __future__ import annotations
@@ -9,14 +9,14 @@ from unittest.mock import MagicMock
 import aiohttp
 import pytest
 
-from podpoint_mobile_api.auth import PodHomeAuth
-from podpoint_mobile_api.exceptions import PodHomeAuthError, PodHomeConnectionError
+from podpoint_mobile_api.auth import PodPointMobileAuth
+from podpoint_mobile_api.exceptions import PodPointMobileAuthError, PodPointMobileConnectionError
 
 from ._fakes import FakeResponse, FakeSession, RaisesClientError, RaisesTimeout
 
 
-def _auth(session: FakeSession) -> PodHomeAuth:
-    return PodHomeAuth(cast(aiohttp.ClientSession, session), "driver@example.com", "hunter2")
+def _auth(session: FakeSession) -> PodPointMobileAuth:
+    return PodPointMobileAuth(cast(aiohttp.ClientSession, session), "driver@example.com", "hunter2")
 
 
 async def test_sign_in_on_first_call() -> None:
@@ -65,13 +65,13 @@ async def test_network_error_during_refresh_does_not_fall_back_to_sign_in() -> N
     auth = _auth(session)
     auth.import_tokens({"refresh_token": "ref1", "expires_at": "2000-01-01T00:00:00+00:00"})
 
-    with pytest.raises(PodHomeConnectionError):
+    with pytest.raises(PodPointMobileConnectionError):
         await auth.async_get_id_token()
     assert len(session.calls) == 1  # no sign-in attempt made
 
 
 async def test_malformed_refresh_response_raises_auth_error_not_key_error() -> None:
-    """A malformed 200 body from the refresh endpoint must surface as PodHomeAuthError, not
+    """A malformed 200 body from the refresh endpoint must surface as PodPointMobileAuthError, not
     propagate a raw KeyError past async_get_id_token's own exception handling - falls through
     to a real sign-in, same as an explicitly-rejected refresh token would."""
     session = FakeSession(
@@ -92,7 +92,7 @@ async def test_rejected_sign_in_raises_auth_error() -> None:
     session = FakeSession([FakeResponse(400, {"error": {"message": "INVALID_PASSWORD"}})])
     auth = _auth(session)
 
-    with pytest.raises(PodHomeAuthError):
+    with pytest.raises(PodPointMobileAuthError):
         await auth.async_get_id_token()
 
 
@@ -100,7 +100,7 @@ async def test_network_error_during_sign_in_is_connection_error() -> None:
     session = FakeSession([RaisesClientError()])
     auth = _auth(session)
 
-    with pytest.raises(PodHomeConnectionError):
+    with pytest.raises(PodPointMobileConnectionError):
         await auth.async_get_id_token()
 
 
@@ -108,7 +108,7 @@ async def test_sign_in_timeout_is_connection_error() -> None:
     session = FakeSession([RaisesTimeout()])
     auth = _auth(session)
 
-    with pytest.raises(PodHomeConnectionError):
+    with pytest.raises(PodPointMobileConnectionError):
         await auth.async_get_id_token()
 
 
@@ -119,7 +119,7 @@ async def test_sign_in_missing_expires_in_does_not_crash_the_change_callback() -
     successful sign-in."""
     session = FakeSession([FakeResponse(200, {"idToken": "id5", "refreshToken": "ref5"})])
     on_token_change = MagicMock()
-    auth = PodHomeAuth(
+    auth = PodPointMobileAuth(
         cast(aiohttp.ClientSession, session),
         "driver@example.com",
         "hunter2",
@@ -145,7 +145,7 @@ async def test_sign_in_missing_expires_in_does_not_crash_the_change_callback() -
 async def test_server_side_sign_in_failure_is_connection_error(response: FakeResponse) -> None:
     auth = _auth(FakeSession([response]))
 
-    with pytest.raises(PodHomeConnectionError):
+    with pytest.raises(PodPointMobileConnectionError):
         await auth.async_get_id_token()
 
 
@@ -154,7 +154,7 @@ async def test_server_side_refresh_failure_is_connection_error_without_sign_in()
     auth = _auth(session)
     auth.import_tokens({"refresh_token": "ref1", "expires_at": "2000-01-01T00:00:00+00:00"})
 
-    with pytest.raises(PodHomeConnectionError):
+    with pytest.raises(PodPointMobileConnectionError):
         await auth.async_get_id_token()
     assert len(session.calls) == 1
 
@@ -162,7 +162,7 @@ async def test_server_side_refresh_failure_is_connection_error_without_sign_in()
 async def test_sign_in_200_without_token_is_connection_error() -> None:
     auth = _auth(FakeSession([FakeResponse(200, {"unexpected": "shape"})]))
 
-    with pytest.raises(PodHomeConnectionError):
+    with pytest.raises(PodPointMobileConnectionError):
         await auth.async_get_id_token()
 
 

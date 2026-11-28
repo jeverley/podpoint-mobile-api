@@ -18,8 +18,8 @@ pytest, mypy, ruff, pre-commit, python-semantic-release.
 - The write methods (charge overrides, remote lock, Always on, vehicle intents) change what a
   real charger does. Don't call them against a real account without the user asking for that
   specific action. A write stays marked untested until the user has confirmed it live.
-- Errors: `PodHomeAuthError` is a rejected credential, `PodHomeConnectionError` is no response,
-  a timeout or a server-side failure, `PodHomeApiError` is any other HTTP error. Keep to that
+- Errors: `PodPointMobileAuthError` is a rejected credential, `PodPointMobileConnectionError` is no response,
+  a timeout or a server-side failure, `PodPointMobileApiError` is any other HTTP error. Keep to that
   split.
 - Docstrings, comments and tests describe what the API does, never how that was worked out.
   Prefer `None` over a guessed value, and mark anything unconfirmed.

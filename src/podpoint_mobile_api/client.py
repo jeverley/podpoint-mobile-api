@@ -13,18 +13,22 @@ from typing import Any, cast
 
 import aiohttp
 
-from .auth import PodHomeAuth
+from .auth import PodPointMobileAuth
 from .const import MOBILE_API_BASE_URL, REQUEST_TIMEOUT_SECONDS
-from .exceptions import PodHomeApiError, PodHomeAuthError, PodHomeConnectionError
+from .exceptions import (
+    PodPointMobileApiError,
+    PodPointMobileAuthError,
+    PodPointMobileConnectionError,
+)
 
 
-class PodHomeApiClient:
-    """Client for the Pod Point mobile API, signing in through a PodHomeAuth."""
+class PodPointMobileApiClient:
+    """Client for the Pod Point mobile API, signing in through a PodPointMobileAuth."""
 
     def __init__(
         self,
         session: aiohttp.ClientSession,
-        auth: PodHomeAuth,
+        auth: PodPointMobileAuth,
         base_url: str = MOBILE_API_BASE_URL,
     ) -> None:
         self._session = session
@@ -52,8 +56,8 @@ class PodHomeApiClient:
     ) -> tuple[int, Any]:
         """Make a request, retrying once with a fresh token after a 401 or 403.
 
-        Returns the status and the parsed body. Raises PodHomeAuthError if the retry is rejected
-        too.
+        Returns the status and the parsed body. Raises PodPointMobileAuthError if the retry is
+        rejected too.
         """
         status, body = await self._async_request_once(method, path, params, json_body)
         if status in (401, 403):
@@ -61,7 +65,7 @@ class PodHomeApiClient:
             self._auth.invalidate_id_token()
             status, body = await self._async_request_once(method, path, params, json_body)
             if status in (401, 403):
-                raise PodHomeAuthError(f"mobile-api rejected the request: {status} {body}")
+                raise PodPointMobileAuthError(f"mobile-api rejected the request: {status} {body}")
         return status, body
 
     async def _async_request_once(
@@ -73,8 +77,8 @@ class PodHomeApiClient:
     ) -> tuple[int, Any]:
         """Make one request and return the status and the parsed body.
 
-        Raises PodHomeApiError for any 4xx or 5xx other than 401 and 403, and PodHomeConnectionError
-        if no response arrives.
+        Raises PodPointMobileApiError for any 4xx or 5xx other than 401 and 403, and
+        PodPointMobileConnectionError if no response arrives.
         """
         token = await self._auth.async_get_id_token()
         url = self._base_url + path
@@ -89,10 +93,10 @@ class PodHomeApiClient:
             ) as resp:
                 body = await self._read_body(resp)
                 if resp.status >= 400 and resp.status not in (401, 403):
-                    raise PodHomeApiError(resp.status, body)
+                    raise PodPointMobileApiError(resp.status, body)
                 return resp.status, body
         except (aiohttp.ClientError, TimeoutError) as exc:
-            raise PodHomeConnectionError(str(exc) or type(exc).__name__) from exc
+            raise PodPointMobileConnectionError(str(exc) or type(exc).__name__) from exc
 
     async def _async_get(self, path: str, params: dict[str, Any] | None = None) -> Any:
         _status, body = await self._async_request("GET", path, params=params)
@@ -119,11 +123,11 @@ class PodHomeApiClient:
     ) -> dict[str, Any]:
         """POST and return the parsed response body.
 
-        Raises PodHomeApiError if the body isn't a JSON object.
+        Raises PodPointMobileApiError if the body isn't a JSON object.
         """
         status, body = await self._async_request("POST", path, json_body=json_body)
         if not isinstance(body, dict):
-            raise PodHomeApiError(status, body)
+            raise PodPointMobileApiError(status, body)
         return body
 
     # --- confirmed endpoints ---
