@@ -3,6 +3,7 @@ implementation (see _fakes.py for the scripted aiohttp.ClientSession stand-in) -
 
 from __future__ import annotations
 
+import datetime
 from typing import cast
 from unittest.mock import AsyncMock, MagicMock
 
@@ -118,3 +119,32 @@ async def test_post_for_response_non_dict_body_raises_api_error() -> None:
 
     with pytest.raises(PodPointMobileApiError):
         await client.async_create_api3_session("driver@example.com", "hunter2")
+
+
+async def test_create_charge_override_sends_both_times() -> None:
+    session = FakeSession([FakeResponse(204, None)])
+    client = _client(session)
+
+    await client.async_create_charge_override(
+        "PSL-000001",
+        requested_at=datetime.datetime(2026, 1, 1, 12, 0, tzinfo=datetime.UTC),
+        end_at=datetime.datetime(2026, 1, 1, 13, 0, tzinfo=datetime.UTC),
+    )
+
+    _method, _args, kwargs = session.calls[0]
+    assert kwargs["json"] == {
+        "requestedAt": "2026-01-01T12:00:00+00:00",
+        "endAt": "2026-01-01T13:00:00+00:00",
+    }
+
+
+async def test_always_on_omits_end_at() -> None:
+    session = FakeSession([FakeResponse(204, None)])
+    client = _client(session)
+
+    await client.async_set_always_on(
+        "PSL-000001", datetime.datetime(2026, 1, 1, 12, 0, tzinfo=datetime.UTC)
+    )
+
+    _method, _args, kwargs = session.calls[0]
+    assert kwargs["json"] == {"requestedAt": "2026-01-01T12:00:00+00:00"}

@@ -282,12 +282,13 @@ class PodPointMobileApiClient:
         return cast(dict[str, Any], await self._async_get(f"/chargers/{ppid}/charge-overrides"))
 
     async def async_create_charge_override(
-        self, ppid: str, requested_at: datetime.datetime, end_at: datetime.datetime | None
+        self, ppid: str, requested_at: datetime.datetime, end_at: datetime.datetime
     ) -> None:
         """POST /chargers/{ppid}/charge-overrides, which triggers a boost ("Charge Now").
 
         `requestedAt` is required and `endAt` is nullable (`ChargeOverrideRequestDTO`), but an
-        explicit `endAt: null` is rejected (403). A future `requestedAt` is stored as sent, and the
+        explicit `endAt: null` is rejected (403), so `end_at` is required here; an override with no
+        end is async_set_always_on(). A future `requestedAt` is stored as sent, and the
         entry's `receivedAt` copies it. Creating an override sets `deletedAt` on the existing one.
         An override created with the cable unplugged survives until plug-in. The charger starts it
         at its first check-in at or after `requestedAt`, not before, even when plugged in earlier.
@@ -298,7 +299,7 @@ class PodPointMobileApiClient:
             f"/chargers/{ppid}/charge-overrides",
             {
                 "requestedAt": requested_at.isoformat(),
-                "endAt": end_at.isoformat() if end_at else None,
+                "endAt": end_at.isoformat(),
             },
         )
 
