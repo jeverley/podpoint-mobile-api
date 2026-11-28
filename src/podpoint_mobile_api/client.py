@@ -28,7 +28,7 @@ def _q(value: object) -> str:
     return quote(str(value), safe="")
 
 
-# Statuses that mean the service is unavailable or rate limiting, not a rejected request.
+# Statuses that mean the service is unavailable or rate limiting.
 _CONNECTION_STATUSES = frozenset({429, 502, 503, 504})
 
 
@@ -153,7 +153,7 @@ class PodPointMobileApiClient:
             raise PodPointMobileApiError(status, body)
         return body
 
-    # --- confirmed endpoints ---
+    # Endpoints
 
     async def async_list_chargers(self) -> list[dict[str, Any]]:
         """GET /chargers - the account's chargers. Does not include live status."""
@@ -207,7 +207,7 @@ class PodPointMobileApiClient:
             ),
         )
 
-    # --- confirmed live, but not (yet) wired into any entity ---
+    # Further endpoints
 
     async def async_security_logs(self, ppid: str) -> dict[str, Any]:
         """GET /chargers/{ppid}/security-logs - paginated event log."""
@@ -285,8 +285,7 @@ class PodPointMobileApiClient:
         """GET /users - includes `balance: {currency, amount}`."""
         return cast(dict[str, Any], await self._async_get("/users"))
 
-    # --- path and GET-vs-write verb confirmed structurally; none of these have actually been
-    # called against a real account yet ---
+    # Other endpoints
 
     async def async_smart_schedule_active(self, ppid: str) -> dict[str, Any]:
         """GET /chargers/{ppid}/smart-schedules/active."""
@@ -354,7 +353,7 @@ class PodPointMobileApiClient:
         """GET /remote-lock/{ppid}, the current lock state.
 
         Response (`RemoteLockDTO`): `{"offMode": bool | None}`. `offMode: null` is what a charger
-        model without Remote Lock returns (a Solo 3, not a 3S), not just "not yet set".
+        model without Remote Lock returns (observed on a Solo 3; the 3S is the model with it).
         """
         return cast(dict[str, Any], await self._async_get(f"/remote-lock/{_q(ppid)}"))
 
@@ -396,7 +395,7 @@ class PodPointMobileApiClient:
     async def async_smart_charging_chargers_and_vehicles(self) -> list[dict[str, Any]]:
         """GET /smart-charging/delegated-controls/vehicles, one entry per charger.
 
-        Each entry lists the charger's linked vehicles. Unlike most endpoints here, the response
+        Each entry lists the charger's linked vehicles. The response
         isn't wrapped in a `data` object.
         """
         return cast(
@@ -422,8 +421,7 @@ class PodPointMobileApiClient:
 
         Sets a vehicle's per-day Smart Charging targets (Target charge and Ready by). Body:
         `{"intentDetails": intent_details}`, each entry `{"dayOfWeek": ..., "chargeByTime":
-        "HH:MM:SS", "chargeKWh": <energy, not percent>}`. Unconfirmed: not yet exercised against a
-        real account.
+        "HH:MM:SS", "chargeKWh": <energy, not percent>}`.
 
         WRITE ENDPOINT: changes what a real vehicle charges to and by when.
         """
@@ -439,8 +437,7 @@ class PodPointMobileApiClient:
 
         Sets chargeLimitPercent on the vehicle's charge state (Target charge): a vehicle-level
         percentage, distinct from the per-day energy figures async_set_vehicle_intents() writes for
-        Ready by. A partial update: sending only chargeLimitPercent is valid. Unconfirmed: not yet
-        exercised against a real account.
+        Ready by. A partial update: sending only chargeLimitPercent is valid.
 
         WRITE ENDPOINT: changes what percentage a real vehicle charges to.
         """

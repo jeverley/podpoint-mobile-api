@@ -60,8 +60,9 @@ class PodPointMobileAuth:
     def import_tokens(self, data: dict[str, Any] | None) -> None:
         """Restore previously exported tokens.
 
-        Call once, right after construction and before the first async_get_id_token(), so that call
-        refreshes instead of doing a full sign-in. Malformed or partial data is ignored.
+        Call once, right after construction and before the first async_get_id_token(). That call
+        then refreshes the saved token without signing in with the password. Malformed or partial
+        data is ignored.
         """
         if not isinstance(data, dict):
             return
@@ -92,7 +93,7 @@ class PodPointMobileAuth:
                         assert self._id_token is not None
                         return self._id_token
                     except PodPointMobileAuthError:
-                        pass  # refresh token itself may have expired - fall back to sign-in
+                        pass  # A rejected refresh token falls through to a password sign-in.
                 await self._async_sign_in()
                 self._notify_token_change()
             # Same guarantee as above - _async_sign_in() always sets a real token or raises.
@@ -112,8 +113,7 @@ class PodPointMobileAuth:
         if self._on_token_change is None:
             return
         tokens = self.export_tokens()
-        # None when expires_at is unknown (e.g. a sign-in response missing expiresIn) - nothing
-        # exportable yet, skip the callback rather than notifying with incomplete data.
+        # export_tokens() is None until expires_at is known, so there is nothing to save yet.
         if tokens is None:
             return
         self._on_token_change(tokens)
@@ -169,7 +169,7 @@ class PodPointMobileAuth:
                 f"Firebase token refresh request failed: {str(exc) or type(exc).__name__}"
             ) from exc
 
-        # Refresh response uses snake_case keys, unlike sign-in.
+        # The refresh response's keys are snake_case; the sign-in response's are camelCase.
         try:
             self._id_token = body["id_token"]
             self._refresh_token = body.get("refresh_token", self._refresh_token)
@@ -183,8 +183,7 @@ class PodPointMobileAuth:
         self._id_token = body["idToken"]
         self._refresh_token = body.get("refreshToken")
         expires_in = body.get("expiresIn")
-        # None (rather than a guessed lifetime) makes _is_expiring() treat the token as already
-        # expiring, forcing a refresh/re-sign-in on the next call instead of trusting a guess.
+        # An unknown expiry is None, which _is_expiring() treats as expired.
         self._expires_at = (
             datetime.now(UTC) + timedelta(seconds=int(expires_in))
             if expires_in is not None

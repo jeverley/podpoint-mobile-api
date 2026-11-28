@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-# --- Auth (Firebase Identity Toolkit) ---
+# Auth (Firebase Identity Toolkit)
 # Identifies the Firebase project ("opencharge-mobile-app-e376b") - not a secret credential,
 # Firebase Web API keys are safe to ship client-side.
 FIREBASE_API_KEY = "AIzaSyDmwzY9NKXxEmqvwiGrp4TLGy7dJ0G2XiM"
@@ -16,5 +16,5 @@ TOKEN_REFRESH_MARGIN = timedelta(minutes=5)
 # Total time allowed for any single HTTP request, including reading the response.
 REQUEST_TIMEOUT_SECONDS = 30
 
-# --- mobile-api.pod-point.com ---
+# mobile-api.pod-point.com
 MOBILE_API_BASE_URL = "https://mobile-api.pod-point.com"

@@ -23,6 +23,8 @@ pytest, mypy, ruff, pre-commit, python-semantic-release.
   Keep to that split. A 501 stays an `ApiError`: it means the charger doesn't support the call.
 - Docstrings, comments and tests describe what the API does, never how that was worked out.
   Prefer `None` over a guessed value, and mark anything unconfirmed.
+- A comment states one fact. It never states a comparison, an alternative that was considered,
+  or why one approach was chosen over another.
 - Docs, comments and tests use example identifiers only (such as `PSL-000001` and
   `you@example.com`), never real ones.
 - Before committing: `ruff check .`, `ruff format --check .`, `mypy src tests`, `pytest`.
