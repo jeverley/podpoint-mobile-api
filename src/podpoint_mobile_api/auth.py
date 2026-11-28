@@ -96,9 +96,14 @@ class PodPointMobileAuth:
             assert self._id_token is not None
             return self._id_token
 
-    def invalidate_id_token(self) -> None:
-        """Drop the cached id token so the next call refreshes it."""
-        self._id_token = None
+    def invalidate_id_token(self, token: str | None = None) -> None:
+        """Drop the cached id token so the next call refreshes it.
+
+        With `token`, the cached token is dropped only if it is still that one, so a token
+        another caller has just refreshed is kept.
+        """
+        if token is None or self._id_token == token:
+            self._id_token = None
 
     def _notify_token_change(self) -> None:
         if self._on_token_change is None:

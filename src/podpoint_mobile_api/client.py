@@ -21,6 +21,13 @@ from .exceptions import (
     PodPointMobileConnectionError,
 )
 
+# Statuses that mean the service is unavailable or rate limiting, not a rejected request.
+_CONNECTION_STATUSES = frozenset({429, 502, 503, 504})
+
+
+class _NotJson(dict[str, str]):
+    """A response body that wasn't JSON, as `{"raw": text}`."""
+
 
 class PodPointMobileApiClient:
     """Client for the Pod Point mobile API, signing in through a PodPointMobileAuth."""
@@ -44,7 +51,7 @@ class PodPointMobileApiClient:
         try:
             return await resp.json(content_type=None)
         except (aiohttp.ContentTypeError, ValueError):
-            return {"raw": raw.decode(errors="replace")}
+            return _NotJson(raw=raw.decode(errors="replace"))
 
     async def _async_request(
         self,
@@ -56,20 +63,25 @@ class PodPointMobileApiClient:
     ) -> tuple[int, Any]:
         """Make a request, retrying once with a fresh token after a 401 or 403.
 
-        Returns the status and the parsed body. Raises PodPointMobileAuthError if the retry is
-        rejected too.
+        Returns the status and the parsed body. If the retry is rejected too, raises
+        PodPointMobileAuthError for a 401 and PodPointMobileApiError for a 403.
         """
-        status, body = await self._async_request_once(method, path, params, json_body)
+        token = await self._auth.async_get_id_token()
+        status, body = await self._async_request_once(token, method, path, params, json_body)
         if status in (401, 403):
-            # The id token may have been revoked early; retry once with a fresh one.
-            self._auth.invalidate_id_token()
-            status, body = await self._async_request_once(method, path, params, json_body)
-            if status in (401, 403):
+            # A rejected request had no effect, so replaying it is safe.
+            self._auth.invalidate_id_token(token)
+            token = await self._auth.async_get_id_token()
+            status, body = await self._async_request_once(token, method, path, params, json_body)
+            if status == 401:
                 raise PodPointMobileAuthError(f"mobile-api rejected the request: {status} {body}")
+            if status == 403:
+                raise PodPointMobileApiError(status, body)
         return status, body
 
     async def _async_request_once(
         self,
+        token: str,
         method: str,
         path: str,
         params: dict[str, Any] | None,
@@ -77,10 +89,10 @@ class PodPointMobileApiClient:
     ) -> tuple[int, Any]:
         """Make one request and return the status and the parsed body.
 
-        Raises PodPointMobileApiError for any 4xx or 5xx other than 401 and 403, and
-        PodPointMobileConnectionError if no response arrives.
+        Raises PodPointMobileConnectionError if no response arrives or the status is 429, 502,
+        503 or 504. Raises PodPointMobileApiError for any other 4xx or 5xx except 401 and 403,
+        and for a successful GET whose body isn't JSON.
         """
-        token = await self._auth.async_get_id_token()
         url = self._base_url + path
         try:
             async with self._session.request(
@@ -92,7 +104,11 @@ class PodPointMobileApiClient:
                 timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT_SECONDS),
             ) as resp:
                 body = await self._read_body(resp)
+                if resp.status in _CONNECTION_STATUSES:
+                    raise PodPointMobileConnectionError(f"mobile-api returned {resp.status}")
                 if resp.status >= 400 and resp.status not in (401, 403):
+                    raise PodPointMobileApiError(resp.status, body)
+                if method == "GET" and resp.status < 400 and isinstance(body, _NotJson):
                     raise PodPointMobileApiError(resp.status, body)
                 return resp.status, body
         except (aiohttp.ClientError, TimeoutError) as exc:
@@ -126,7 +142,7 @@ class PodPointMobileApiClient:
         Raises PodPointMobileApiError if the body isn't a JSON object.
         """
         status, body = await self._async_request("POST", path, json_body=json_body)
-        if not isinstance(body, dict):
+        if not isinstance(body, dict) or isinstance(body, _NotJson):
             raise PodPointMobileApiError(status, body)
         return body
 

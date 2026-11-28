@@ -37,11 +37,8 @@ async def test_get_returns_parsed_body_on_success() -> None:
     assert result == [{"ppid": "PSL-000001"}]
 
 
-@pytest.mark.parametrize("status", [401, 403])
-async def test_get_rejected_twice_raises_auth_error(status: int) -> None:
-    session = FakeSession(
-        [FakeResponse(status, {"error": "x"}), FakeResponse(status, {"error": "x"})]
-    )
+async def test_get_rejected_twice_with_401_raises_auth_error() -> None:
+    session = FakeSession([FakeResponse(401, {"error": "x"}), FakeResponse(401, {"error": "x"})])
     client = _client(session)
 
     with pytest.raises(PodPointMobileAuthError):
@@ -50,12 +47,23 @@ async def test_get_rejected_twice_raises_auth_error(status: int) -> None:
     assert len(session.calls) == 2
 
 
+async def test_get_rejected_twice_with_403_raises_api_error() -> None:
+    session = FakeSession([FakeResponse(403, {"error": "x"}), FakeResponse(403, {"error": "x"})])
+    client = _client(session)
+
+    with pytest.raises(PodPointMobileApiError) as exc_info:
+        await client.async_list_chargers()
+
+    assert exc_info.value.status == 403
+    assert len(session.calls) == 2
+
+
 async def test_get_rejected_once_retries_with_fresh_token() -> None:
     session = FakeSession([FakeResponse(401, {"error": "expired"}), FakeResponse(200, [])])
     client = _client(session)
 
     assert await client.async_list_chargers() == []
-    client._auth.invalidate_id_token.assert_called_once()  # type: ignore[attr-defined]
+    client._auth.invalidate_id_token.assert_called_once_with("a-token")  # type: ignore[attr-defined]
 
 
 async def test_get_500_raises_api_error_with_status() -> None:
@@ -148,3 +156,43 @@ async def test_always_on_omits_end_at() -> None:
 
     _method, _args, kwargs = session.calls[0]
     assert kwargs["json"] == {"requestedAt": "2026-01-01T12:00:00+00:00"}
+
+
+@pytest.mark.parametrize("status", [429, 502, 503, 504])
+async def test_availability_statuses_raise_connection_error(status: int) -> None:
+    client = _client(FakeSession([FakeResponse(status, {"error": "busy"})]))
+
+    with pytest.raises(PodPointMobileConnectionError):
+        await client.async_list_chargers()
+
+
+@pytest.mark.parametrize("status", [404, 412, 500, 501])
+async def test_other_error_statuses_raise_api_error_with_status(status: int) -> None:
+    client = _client(FakeSession([FakeResponse(status, {"error": "no"})]))
+
+    with pytest.raises(PodPointMobileApiError) as exc_info:
+        await client.async_list_chargers()
+
+    assert exc_info.value.status == status
+
+
+async def test_get_with_a_non_json_body_raises_api_error() -> None:
+    client = _client(FakeSession([FakeResponse(200, None, not_json=True)]))
+
+    with pytest.raises(PodPointMobileApiError) as exc_info:
+        await client.async_list_chargers()
+
+    assert exc_info.value.status == 200
+
+
+async def test_write_with_a_non_json_success_body_completes() -> None:
+    client = _client(FakeSession([FakeResponse(200, None, not_json=True)]))
+
+    await client.async_delete_charge_override("PSL-000001")
+
+
+async def test_post_for_response_with_a_non_json_body_raises_api_error() -> None:
+    client = _client(FakeSession([FakeResponse(200, None, not_json=True)]))
+
+    with pytest.raises(PodPointMobileApiError):
+        await client.async_create_api3_session("you@example.com", "hunter2")

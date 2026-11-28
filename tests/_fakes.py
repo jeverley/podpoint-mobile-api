@@ -24,6 +24,8 @@ class FakeResponse:
         return self._json_body
 
     async def read(self) -> bytes:
+        if self._not_json:
+            return b"<html>not json</html>"
         if self._json_body is None:
             return b""
         return json.dumps(self._json_body).encode()

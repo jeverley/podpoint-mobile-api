@@ -12,7 +12,10 @@ class PodPointMobileAuthError(PodPointMobileError):
 
 
 class PodPointMobileConnectionError(PodPointMobileError):
-    """Pod Point or Firebase couldn't be reached, timed out, or failed server-side."""
+    """No response, a timeout, or an availability failure.
+
+    An availability failure is a 429, 502, 503 or 504 from Pod Point or Firebase.
+    """
 
 
 class PodPointMobileApiError(PodPointMobileError):

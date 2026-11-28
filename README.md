@@ -58,7 +58,7 @@ Every error derives from `PodPointMobileError`:
 | Exception | Meaning |
 |---|---|
 | `PodPointMobileAuthError` | The credentials were rejected. |
-| `PodPointMobileConnectionError` | No response, a timeout, a server error, or rate limiting. Retry later. |
+| `PodPointMobileConnectionError` | No response, a timeout, or a 429, 502, 503 or 504. Retry later. |
 | `PodPointMobileApiError` | Any other HTTP error response. It carries the `status` and the parsed `body`. |
 
 ## Development

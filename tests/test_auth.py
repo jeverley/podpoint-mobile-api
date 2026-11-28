@@ -179,3 +179,16 @@ async def test_invalidate_id_token_forces_refresh() -> None:
     auth.invalidate_id_token()
 
     assert await auth.async_get_id_token() == "id2"
+
+
+async def test_invalidate_with_a_stale_token_keeps_the_current_one() -> None:
+    session = FakeSession(
+        [FakeResponse(200, {"idToken": "id1", "refreshToken": "ref1", "expiresIn": "3600"})]
+    )
+    auth = _auth(session)
+    assert await auth.async_get_id_token() == "id1"
+
+    auth.invalidate_id_token("an-older-token")
+
+    assert await auth.async_get_id_token() == "id1"
+    assert len(session.calls) == 1
