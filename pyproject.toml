@@ -1,6 +1,6 @@
 [project]
 name = "podpoint-mobile-api"
-version = "0.0.0"
+version = "0.1.0"
 license = "Apache-2.0"
 description = "Unofficial async Python client for the Pod Point Pod Home app's API"
 authors = [{ name = "jeverley", email = "46714706+jeverley@users.noreply.github.com" }]
