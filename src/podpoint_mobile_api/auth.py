@@ -16,7 +16,11 @@ from .const import (
     REQUEST_TIMEOUT_SECONDS,
     TOKEN_REFRESH_MARGIN,
 )
-from .exceptions import PodPointMobileAuthError, PodPointMobileConnectionError
+from .exceptions import (
+    PodPointMobileAuthError,
+    PodPointMobileConnectionError,
+    PodPointMobileMfaRequiredError,
+)
 
 
 class PodPointMobileAuth:
@@ -143,6 +147,10 @@ class PodPointMobileAuth:
                 f"Firebase sign-in request failed: {str(exc) or type(exc).__name__}"
             ) from exc
 
+        if isinstance(body, dict) and "mfaPendingCredential" in body:
+            raise PodPointMobileMfaRequiredError(
+                "Firebase sign-in needs a second factor (two-step verification)"
+            )
         try:
             self._apply_token_response(body)
         except (KeyError, TypeError, ValueError) as exc:

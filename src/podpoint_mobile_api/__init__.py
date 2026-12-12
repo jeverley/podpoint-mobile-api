@@ -9,6 +9,7 @@ from .exceptions import (
     PodPointMobileAuthError,
     PodPointMobileConnectionError,
     PodPointMobileError,
+    PodPointMobileMfaRequiredError,
 )
 
 __version__ = "0.1.0"
@@ -20,4 +21,5 @@ __all__ = [
     "PodPointMobileAuthError",
     "PodPointMobileConnectionError",
     "PodPointMobileError",
+    "PodPointMobileMfaRequiredError",
 ]

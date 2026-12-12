@@ -10,7 +10,11 @@ import aiohttp
 import pytest
 
 from podpoint_mobile_api.auth import PodPointMobileAuth
-from podpoint_mobile_api.exceptions import PodPointMobileAuthError, PodPointMobileConnectionError
+from podpoint_mobile_api.exceptions import (
+    PodPointMobileAuthError,
+    PodPointMobileConnectionError,
+    PodPointMobileMfaRequiredError,
+)
 
 from ._fakes import FakeResponse, FakeSession, RaisesClientError, RaisesTimeout
 
@@ -157,6 +161,14 @@ async def test_server_side_refresh_failure_is_connection_error_without_sign_in()
     with pytest.raises(PodPointMobileConnectionError):
         await auth.async_get_id_token()
     assert len(session.calls) == 1
+
+
+async def test_sign_in_needing_a_second_factor_raises_mfa_required() -> None:
+    body = {"mfaPendingCredential": "pending", "mfaInfo": [{"phoneInfo": "+*******1234"}]}
+    auth = _auth(FakeSession([FakeResponse(200, body)]))
+
+    with pytest.raises(PodPointMobileMfaRequiredError):
+        await auth.async_get_id_token()
 
 
 async def test_sign_in_200_without_token_is_connection_error() -> None:

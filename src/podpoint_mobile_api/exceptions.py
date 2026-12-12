@@ -11,6 +11,13 @@ class PodPointMobileAuthError(PodPointMobileError):
     """Firebase or mobile-api rejected the account's credentials."""
 
 
+class PodPointMobileMfaRequiredError(PodPointMobileAuthError):
+    """The password was accepted but the account also needs an SMS code.
+
+    Pod Point accepts the SMS step only from its own app, so this client can't complete it.
+    """
+
+
 class PodPointMobileConnectionError(PodPointMobileError):
     """No response, a timeout, or an availability failure.
 

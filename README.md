@@ -58,6 +58,7 @@ Every error derives from `PodPointMobileError`:
 | Exception | Meaning |
 |---|---|
 | `PodPointMobileAuthError` | The credentials were rejected. |
+| `PodPointMobileMfaRequiredError` | A subclass of `PodPointMobileAuthError`: the password was accepted but the account uses two-step verification. Pod Point accepts the SMS step only from its own app, so the account can't sign in here until two-step verification is turned off in the original Pod Point app. |
 | `PodPointMobileConnectionError` | No response, a timeout, or a 429, 502, 503 or 504. Retry later. |
 | `PodPointMobileApiError` | Any other HTTP error response. It carries the `status` and the parsed `body`. |
 
